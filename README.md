@@ -25,7 +25,7 @@ on the ESP32-S3 itself. No SDR, PC or Raspberry Pi needed.
   STATION / PA · NETWORK / SLOTS; the page is stored compressed (gzip) in the firmware.
 - **New standard test card** sized for 250 kS FEC 1/2 and up. Test cards made with PDX Beacon Studio carry the minimum
   SR and FEC in their name, e.g. `IZ7PDX_SR_Min_500kS_FEC1-2.bin`.
-- **Experimental (built in, not yet tested on the air):** remote control with sub-audio tone pairs (21 channels,
+- **Experimental (built in, not yet tested many times on the air):** remote control with sub-audio tone pairs (21 channels,
   authorised callsigns, QSY, [commands](docs/TELECONTROLLO_COMANDI.md)), 5-relay PTT sequencer for an external PA,
   crystal correction with temperature, **Silent Parrot** (listens only and answers stations on its frequency and SR),
   **GPS time** (NEO-6M on GPIO14), **synchronised 60 s slots** like FT8/WSPR and an **automatic QSO** between two
