@@ -79,6 +79,17 @@ const char *pdx_cam_live_init(int fps, int kbps, bool camera)
     return NULL;
 }
 
+void pdx_cam_live_release(void)
+{
+    if (enc) {
+        esp_h264_enc_close(enc);
+        esp_h264_enc_del(enc);
+        enc = NULL;
+    }
+    heap_caps_free(work);
+    work = NULL;
+}
+
 /* camera ridotta a metà (media orizzontale, una riga su due) nel riquadro del PiP, con cornice bianca */
 static void pip_inset(uint8_t *dst, const uint8_t *cam)
 {

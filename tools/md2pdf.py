@@ -2,6 +2,7 @@
 
 Uso: python md2pdf.py [-o ../docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf]     documento completo del progetto
      python md2pdf.py --presentazioni                                   presentazioni, un PDF per lingua
+     python md2pdf.py --doc TELECONTROLLO_COMANDI.md                    un solo documento di docs/ (PDF accanto)
 Converte docs/PROGETTO.md e le appendici in un HTML da stampa e lo fa stampare in PDF da Microsoft Edge o Google Chrome
 senza interfaccia (--headless --print-to-pdf). Il convertitore copre solo il Markdown usato nei documenti del progetto:
 titoli, paragrafi, elenchi, tabelle, blocchi di codice, citazioni, grassetto, codice, collegamenti e immagini.
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -117,7 +119,8 @@ def md_to_html(md: str) -> str:
             j = i
             while j < len(lines) and lines[j].startswith(">"):
                 j += 1
-            out.append("<blockquote>" + inline(" ".join(x.lstrip("> ").strip() for x in lines[i:j])) + "</blockquote>")
+            inner = [x[1:][1:] if x[1:].startswith(" ") else x[1:] for x in lines[i:j]]   # toglie "> " e basta
+            out.append("<blockquote>" + md_to_html("\n".join(inner)) + "</blockquote>")
             i = j
         elif not ln.strip():
             i += 1
@@ -158,11 +161,23 @@ def print_pdf(page: str, base: Path, output: Path) -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".html", dir=base, delete=False, encoding="utf-8") as f:
         f.write(page)
         tmp = Path(f.name)
+    output.unlink(missing_ok=True)          # così un PDF vecchio non sembra quello nuovo
     try:
         with tempfile.TemporaryDirectory() as prof:
-            subprocess.run([find_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
+            # "--headless" e non "--headless=new": con l'Edge del 11/2026 "=new" esce con 0 senza scrivere il PDF.
+            # Il browser può tornare prima di aver finito di scrivere: si aspetta che il file compaia e smetta di crescere.
+            subprocess.run([find_browser(), "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
                             "--no-pdf-header-footer", f"--print-to-pdf={output.resolve()}", tmp.as_uri()],
                            check=True, capture_output=True, timeout=180)
+            last = -1
+            for _ in range(60):
+                size = output.stat().st_size if output.exists() else -1
+                if size > 0 and size == last:
+                    break
+                last = size
+                time.sleep(0.5)
+            else:
+                raise RuntimeError(f"il browser non ha scritto {output}")
     finally:
         tmp.unlink(missing_ok=True)
     print(f"{output}: {output.stat().st_size // 1024} KB")
@@ -188,6 +203,21 @@ def build_project(output: Path) -> None:
     print_pdf(html_page("".join(body), "it", PROJECT + " - IZ7PDX"), DOCS, output)
 
 
+def build_scheda(output: Path) -> None:
+    """docs/SCHEDA_v1.2.0.md con copertina: scheda tecnica della versione attuale"""
+    body = ['<div class="cover"><div class="tag">DVB-S2 · 2300–2450 MHz · ESP32-S3 · v1.2.0</div>'
+            f'<h1>{PROJECT}</h1>'
+            '<div class="sub">Scheda tecnica della versione 1.2.0 — con il nuovo modo Parrot</div>'
+            '<img src="img/parrot_reply_500k_portsdown.jpg" alt="">'
+            '<div class="who"><b>Luigi D\'Arcangelo, IZ7PDX</b></div><div class="lic">7 novembre 2026 · GPL-3.0</div></div>']
+    md = (DOCS / "SCHEDA_v1.2.0.md").read_text(encoding="utf-8")
+    body.append(f'<div class="part">{md_to_html(md)}</div>')
+    css = ("<style>blockquote{background:#fff6e0;border-left:4px solid #e0a020;color:#1b2733;padding:6px 12px}"
+           "figure{break-inside:avoid;margin:8px 0} img[src$='.svg']{max-height:235mm}</style>")
+    print_pdf(html_page("".join(body), "it", PROJECT + " v1.2.0 - scheda tecnica").replace("</head>", css + "</head>"),
+              DOCS, output)
+
+
 def build_presentations() -> None:
     """docs/presentazione/PRESENTAZIONE_xx.md -> ESP32-S3-CAM_PDX_DATV_Beacon_xx.pdf (una per lingua)"""
     for md_file in sorted(PRES_DIR.glob("PRESENTAZIONE_*.md")):
@@ -201,8 +231,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", default=str(DOCS / "ESP32-S3-CAM_PDX_DATV_Beacon.pdf"))
     ap.add_argument("--presentazioni", action="store_true", help="solo le presentazioni, un PDF per lingua")
+    ap.add_argument("--scheda", action="store_true", help="scheda tecnica v1.2.0 (docs/SCHEDA_v1.2.0.md)")
+    ap.add_argument("--doc", metavar="NOME.md", help="un solo documento di docs/ (PDF accanto, stesso nome)")
     a = ap.parse_args()
-    if a.presentazioni:
+    if a.doc:
+        md_file = DOCS / a.doc
+        out = md_file.with_suffix(".pdf") if a.output == ap.get_default("output") else Path(a.output)
+        print_pdf(html_page(f'<div class="part">{md_to_html(md_file.read_text(encoding="utf-8"))}</div>', "it",
+                            md_file.stem + " - " + PROJECT), DOCS, out)
+    elif a.scheda:
+        build_scheda(DOCS / "ESP32-S3-CAM_PDX_DATV_Beacon_v1.2.0_scheda.pdf" if a.output == ap.get_default("output")
+                     else Path(a.output))
+    elif a.presentazioni:
         build_presentations()
     else:
         build_project(Path(a.output))

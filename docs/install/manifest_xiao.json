@@ -1,16 +1,16 @@
 {
   "name": "ESP32-S3-CAM_PDX DATV Beacon (Seeed XIAO ESP32S3 Plus, no camera)",
-  "version": "1.2.0+xiao-dev",
+  "version": "1.3.0",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
       "parts": [
-        { "path": "firmware/xiao-dev/bootloader.bin", "offset": 0 },
-        { "path": "firmware/xiao-dev/partition-table.bin", "offset": 32768 },
-        { "path": "firmware/xiao-dev/beacon_app.bin", "offset": 65536 },
-        { "path": "firmware/v1.2.0/testcard_std.bin", "offset": 8454144 },
-        { "path": "firmware/v1.2.0/pip_bg_std.bin", "offset": 12648448 }
+        { "path": "firmware/v1.3.0-xiao/bootloader.bin", "offset": 0 },
+        { "path": "firmware/v1.3.0-xiao/partition-table.bin", "offset": 32768 },
+        { "path": "firmware/v1.3.0-xiao/beacon_app.bin", "offset": 65536 },
+        { "path": "firmware/v1.3.0/testcard_std.bin", "offset": 8454144 },
+        { "path": "firmware/v1.3.0/pip_bg_std.bin", "offset": 12648448 }
       ]
     }
   ]

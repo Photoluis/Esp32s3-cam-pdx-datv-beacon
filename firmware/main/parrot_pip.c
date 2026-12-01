@@ -48,9 +48,15 @@ void pdx_pip_from_const(const int16_t *iq, uint32_t n, const char *label)
     memset(&pip, 0, sizeof(pip));
     pip.kind = PIP_CST;
     const int c = CST_S / 2;
-    /* |s| medio = 1 -> punti ideali a +-0,707: 0,707 x 40 = 28 px dal centro (bordo a 42); i punti fuori si scartano */
+    /* 15/11 (richiesta dell'utente): ogni nuvola al centro esatto del suo quadrante, cioè a CST_S/4 = 21 px dal centro
+     * sui due assi. Si misura la media di |I| e di |Q| dei simboli ricevuti e la si porta a 21 px (prima: scala fissa
+     * 0,707 x 40 = 28 px, nuvole spostate verso gli angoli). I punti fuori dal riquadro si scartano. */
+    int64_t si = 0, sq = 0;
+    for (uint32_t i = 0; i < n; i++) { si += iq[2 * i] < 0 ? -iq[2 * i] : iq[2 * i]; sq += iq[2 * i + 1] < 0 ? -iq[2 * i + 1] : iq[2 * i + 1]; }
+    const int64_t mi = n && si ? si / n : 5793, mq = n && sq ? sq / n : 5793;   /* 5793 = 0,707 x 8192 */
+    const int q = CST_S / 4;
     for (uint32_t i = 0; i < n; i++) {
-        const int x = c + (int)(iq[2 * i] * 40 / 8192), y = c - (int)(iq[2 * i + 1] * 40 / 8192);
+        const int x = c + (int)((int64_t)iq[2 * i] * q / mi), y = c - (int)((int64_t)iq[2 * i + 1] * q / mq);
         if (x >= 1 && y >= 1 && x < CST_S - 1 && y < CST_S - 1) {
             const int k = y * CST_S + x;
             pip.bits[k >> 3] |= (uint8_t)(1u << (k & 7));

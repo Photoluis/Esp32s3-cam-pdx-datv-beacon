@@ -31,6 +31,9 @@ typedef struct {
     const char *locator;                 /* QTH locator in sovrimpressione (NULL o "" = nessuno) */
     const char *qrk1, *qrk2, *qrk3, *qrk4;   /* Parrot: "QSO <QRZ>" e dati del QRK, su una fascia (NULL = niente) */
     int16_t pip_x;                       /* Parrot: x del riquadro del ricevuto (0 = nessuno): testi e barra si fermano prima */
+    const char *cmd1, *cmd2;             /* telecontrollo: righe del comando in giallo in basso (NULL o "" = niente) */
+    const char (*page)[41];              /* telecontrollo: monoscopio a pagina (HELP, QSY, STATUS, TEST); '!' = evidenziata */
+    int page_n;                          /* righe della pagina (0 = risposta normale) */
 } pdx_live_cfg_t;
 
 const char *pdx_live_video_name(pdx_live_video_t v);

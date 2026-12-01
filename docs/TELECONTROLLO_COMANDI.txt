@@ -1,0 +1,66 @@
+TELECONTROLLO DEL BEACON - COMANDI SERIALI (firmware v1.3.0-dev-T2c, 12/11/2026)
+Porta seriale USB 115200 8N1, un comando per riga. Qualsiasi carattere durante una TX la ferma.
+SET cambia solo la memoria: SAVE salva in NVS beacon e telecontrollo.
+
+TELECONTROLLO
+TELE                      stato del telecontrollo
+SET tele ON|OFF           acceso/spento (di fabbrica OFF)
+SET tcall0..tcall9 QRZ    nominativi autorizzati (QRZ base: IZ7PDX/P = IZ7PDX), - cancella
+SET tqsy1..tqsy6 MHz      frequenze F1-F6, 2300.000-2450.000, 0 = non impostata
+SET tch0..tch20 FUNZIONE  funzione del canale
+SET tret ORE              ritorno alla frequenza base, 0-168 (0 = mai, predefinito 6)
+SET tpin PIN              PIN 4-8 lettere/cifre nel fornitore SDT, - = nessuno
+SET toff ON|OFF           BEACON OFF (solo ascolto)
+TELESAFE                  configurazione attuale = configurazione sicura (canale safe)
+SAVE                      salva tutto
+
+FUNZIONI DEI CANALI
+none help resume off qsy qsy1 qsy2 qsy3 qsy4 qsy5 qsy6 lvldn lvlup srnext status
+monostd monousr cam safe reboot test wifi
+
+ABBINAMENTO DI FABBRICA
+CH00 help     CH07 status   CH14 qsy5
+CH01 resume   CH08 monostd  CH15 qsy6
+CH02 off      CH09 monousr  CH16 cam
+CH03 qsy      CH10 qsy1     CH17 safe
+CH04 lvldn    CH11 qsy2     CH18 reboot
+CH05 lvlup    CH12 qsy3     CH19 wifi
+CH06 srnext   CH13 qsy4     CH20 test
+
+PARROT (necessario per il telecontrollo)
+SET parrot ON|OFF         Parrot nelle pause
+SET preply 10..250        durata della risposta (s)
+SET pstab 0..30           attesa prima della registrazione (s)
+SET pause 0..3600         pausa del ciclo (s), con il Parrot almeno 30
+
+PROVE SENZA RF
+PARROTPAUSE <s> dry       ascolto della pausa senza trasmettere
+PARROTPAUSE <s> QSY       ascolto con la finestra QSY aperta
+PARROTDEC [QSY]           decodifica di nuovo l'ultima registrazione
+TELEEXEC                  applica in RAM (senza salvare) l'ultimo comando deciso
+TONETEST <ch> <dBFS> [s] [rumore]   prova del riconoscitore con toni sintetici
+TONEDEC                   cerca i toni nell'ultima registrazione
+TELEWIFI <s> dry          prova del WIFI SETUP
+TELEOFF                   avvia il BEACON OFF
+
+BEACON
+INFO  CONFIG  SAVE  DEFAULTS  BEACON  WIFI ON|OFF  MEDIA
+SET <chiave> <valore>, chiavi: auto freq sr fec level dci dcq mono monosrc cam cammode
+pipbg ovl pause wait call loc appass lo xvtr led telem camh camv parrot preply pstab
+
+ESEMPIO COMPLETO
+SET tele ON
+SET tcall0 IZ7PDX
+SET tcall1 IQ7GC
+SET tqsy1 2350
+SET tqsy2 2375
+SET tqsy3 2440
+SET tret 6
+SET tpin -
+SET parrot ON
+SET preply 30
+SET pstab 1
+SET pause 40
+TELESAFE
+SAVE
+TELE

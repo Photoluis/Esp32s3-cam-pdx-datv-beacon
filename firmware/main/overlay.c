@@ -37,6 +37,26 @@ void pdx_ovl_box50(uint8_t *yuyv, int w, int h, int x, int y, int bw, int bh, ui
     }
 }
 
+void pdx_ovl_text_band(uint8_t *yuyv, int w, int h, int x, int y, int bw, const char *s, uint8_t Y, uint8_t U, uint8_t V)
+{
+    pdx_ovl_box(yuyv, w, h, x, y, bw, 16, Y, U, V);
+    const int len = (int)strlen(s);
+    for (int i = 0; i < len; i++) {
+        const int c = (unsigned char)s[i];
+        if (c < 32 || c > 126) continue;
+        const uint8_t *g = font8x16[c - 32];
+        for (int gy = 0; gy < 16; gy++) {
+            const int py = y + gy;
+            if (py < 0 || py >= h) continue;
+            for (int gx = 0; gx < 8; gx++) {
+                const int px = x + 4 + i * 8 + gx;
+                if (!(g[gy] & (0x80 >> gx)) || px < 0 || px >= w) continue;
+                yuyv[((size_t)py * w + px) * 2] = 16;                     /* luminanza nera */
+            }
+        }
+    }
+}
+
 int pdx_ovl_text(uint8_t *yuyv, int w, int h, int x, int y, const char *s, int scale)
 {
     const int len = (int)strlen(s), cw = 8 * scale, ch = 16 * scale;

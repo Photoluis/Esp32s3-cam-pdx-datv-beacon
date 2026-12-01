@@ -24,6 +24,8 @@
 #include "freertos/task.h"
 #include "heap_memory_layout.h"
 #include "nvs_flash.h"
+#include "station_seq.h"
+#include "xtal_cal.h"
 
 /* il blocco RF prende tutto il banco: niente heap né dati statici dentro */
 SOC_RESERVE_MEMORY_REGION(0x3fcc0000, 0x3fce0000, s3_rf_dump);
@@ -45,6 +47,8 @@ extern void **g_phyFuns;
 extern void txcal_work_mode(void);
 
 static double lo_hz;
+static int32_t last_corr;
+void (*pdx_rf_cw_tick)(uint32_t elapsed_ms);
 static portMUX_TYPE tx_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static inline uint32_t rd(uint32_t a) { return *(volatile uint32_t *)a; }
@@ -111,9 +115,12 @@ static void rx_idle(void)
     force_rx_gain(0, 40, 0);
 }
 
-bool pdx_rf_tune(uint32_t fkhz)
+bool pdx_rf_tune(uint32_t fkhz_true)
 {
-    if (fkhz < PDX_RF_FMIN_KHZ - 100000u || fkhz > PDX_RF_FMAX_KHZ + 50000u) return false;  /* 2412 serve all'avvio */
+    if (fkhz_true < PDX_RF_FMIN_KHZ - 100000u || fkhz_true > PDX_RF_FMAX_KHZ + 50000u) return false;  /* 2412 serve all'avvio */
+    /* correzione del quarzo (xtal_cal): si programma la frequenza che, con il quarzo di questa scheda, esce giusta */
+    const int32_t corr = pdx_xtal_corr_hz((uint64_t)fkhz_true * 1000u);
+    const uint32_t fkhz = (uint32_t)(((int64_t)fkhz_true * 1000 + corr + 500) / 1000);
     int ch = ((int)fkhz - 2407000 + 2500) / 5000;
     ch = ch < 1 ? 1 : ch > 13 ? 13 : ch;
     unsigned mhz = fkhz / 1000;
@@ -122,14 +129,18 @@ bool pdx_rf_tune(uint32_t fkhz)
     if (fkhz != chan_mhz(ch) * 1000u) phy_set_freq(mhz, khz);
     stop_tx_tone(1);
     rx_idle();
-    lo_hz = pll_hz(mhz, khz);
+    lo_hz = pll_hz(mhz, khz) - corr;                     /* LO stimato nella scala vera */
+    last_corr = corr;
     return true;
 }
+
+int32_t pdx_rf_xtal_corr_hz(void) { return last_corr; }
 
 double pdx_rf_lo_hz(void) { return lo_hz; }
 
 static void tx_begin(uint32_t *owner0)
 {
+    pdx_seq_tx();                              /* relè della stazione in TX prima della RF (bloccante) */
     *owner0 = rd(SRAM_OWNER);
     phy_txforce(1);
     esp_rom_delay_us(3000);
@@ -151,6 +162,7 @@ static void tx_end(uint32_t owner0)
     phy_txforce(0);
     txcal_work_mode();
     rx_idle();
+    pdx_seq_tx_end();                          /* RF spenta: ritorno in RX dopo l'attesa "hang" */
 }
 
 uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn)
@@ -161,11 +173,12 @@ uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn)
     DAC_BUF[0] = pdx_rf_dac_word(amp, 0);
     taskEXIT_CRITICAL(&tx_mux);                /* parola fissa: nessuna scadenza, il sistema può girare */
     const int64_t t0 = esp_timer_get_time();
-    uint32_t elapsed_ms = 0;
+    uint32_t elapsed_ms = 0, next_tick = 1000;
     while (elapsed_ms < ms) {
         vTaskDelay(pdMS_TO_TICKS(10));
         elapsed_ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
         if (abort_fn && abort_fn()) break;
+        if (pdx_rf_cw_tick && elapsed_ms >= next_tick) { pdx_rf_cw_tick(elapsed_ms); next_tick += 1000; }
     }
     taskENTER_CRITICAL(&tx_mux);
     tx_end(owner0);

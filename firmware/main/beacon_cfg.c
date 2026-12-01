@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,12 +17,28 @@
 #include "led_status.h"
 #include "chip_temp.h"
 #include "cam_live.h"
+#include "ext_cfg.h"
+#include "sd_store.h"
 
 #define NVS_NS  "beacon"
 #define NVS_KEY "cfg"
 
 static const uint32_t SR_TAB[PDX_SR_N] = {333000, 125000, 250000, 500000, 1000000, 40000, 50000, 66666, 100000};
 uint32_t pdx_cfg_sr(const pdx_cfg_t *c) { return SR_TAB[c->sr_sel < PDX_SR_N ? c->sr_sel : PDX_SR_333]; }
+
+/* 30/11: numeri decimali con la virgola o con il punto (la tastiera numerica del telefono in italiano ha solo la
+ * virgola): come strtod, con ',' letta come '.' */
+double pdx_strtod_dec(const char *s, char **end)
+{
+    char b[40];
+    const size_t n = strlen(s);
+    if (n >= sizeof(b)) return strtod(s, end);
+    for (size_t i = 0; i <= n; i++) b[i] = s[i] == ',' ? '.' : s[i];
+    char *e;
+    const double v = strtod(b, &e);
+    if (end) *end = (char *)s + (e - b);
+    return v;
+}
 
 int pdx_level_to_amp(double db)
 {
@@ -35,7 +52,7 @@ double pdx_amp_to_level(int amp) { return 20.0 * log10((double)amp / PDX_RF_AMP_
 int pdx_parse_amp(const char *s)
 {
     char *e;
-    const double v = strtod(s, &e);
+    const double v = pdx_strtod_dec(s, &e);
     if (e == s) return -1;
     const bool db = !strcasecmp(e, "db");
     if (*e && !db) return -1;
@@ -150,7 +167,7 @@ void pdx_cfg_print(const pdx_cfg_t *c)
 {
     if (!strcmp(c->callsign, "NOCALL"))
         printf("ATTENZIONE nominativo non impostato (NOCALL): SET call <QRZ>, poi SAVE, prima di trasmettere\n");
-    static const char *const src[] = {"STD", "VIDEO", "IMAGE", "LIVE"};
+    static const char *const src[] = {"STD", "VIDEO", "IMAGE", "LIVE", "SD"};
     bool inv;
     const uint64_t fin = pdx_cfg_final_khz(c, c->freq_khz, &inv);
     if (c->lo_khz)
@@ -160,13 +177,13 @@ void pdx_cfg_print(const pdx_cfg_t *c)
     if (pdx_cfg_sr(c) > PDX_LIVE_SR_MAX && (c->cam_s || c->mono_src == PDX_MONO_USR_IMAGE || c->mono_src == PDX_MONO_LIVE))
         printf("ATTENZIONE a %u kS camera, PiP e immagine non sono disponibili: si trasmette il monoscopio standard\n",
                (unsigned)(pdx_cfg_sr(c) / 1000u));
-    if (pdx_cfg_sr(c) < 125000u && c->mono_s && (c->mono_src == PDX_MONO_STD || c->mono_src == PDX_MONO_USR_VIDEO))
+    if (pdx_cfg_sr(c) < 125000u && c->mono_s && (c->mono_src == PDX_MONO_STD || c->mono_src == PDX_MONO_USR_VIDEO || c->mono_src == PDX_MONO_SD))
         printf("ATTENZIONE a %u kS il monoscopio precodificato non sta nel TS: monosrc LIVE o IMAGE (immagine fissa, "
                "senza audio)\n", (unsigned)(pdx_cfg_sr(c) / 1000u));
     printf("CFG SR %u kS | ", (unsigned)(pdx_cfg_sr(c) / 1000u));
     printf("auto %s | freq %.3f MHz | FEC %s | livello %.1f dB (amp %d) | dc %d/%d | ciclo: monoscopio %s %u s, camera %s %u s, "
            "pausa %u s | sfondo PiP %s | sovrimpressione %s | attesa all'avvio %u s | LED %s | telemetria %s | QRZ %s | LOC %s | camera%s%s\n",
-           c->auto_tx ? "ON" : "OFF", c->freq_khz / 1000.0, c->fec, pdx_amp_to_level(c->amp), c->amp, c->dci, c->dcq, src[c->mono_src % 4],
+           c->auto_tx ? "ON" : "OFF", c->freq_khz / 1000.0, c->fec, pdx_amp_to_level(c->amp), c->amp, c->dci, c->dcq, src[c->mono_src % PDX_MONO_N],
            c->mono_s, c->cam_mode == PDX_CAMMODE_PIP ? "PIP" : "FULL", c->cam_s, c->pause_s,
            c->pip_bg ? "IMAGE" : "STD", c->ovl ? "ON" : "OFF", c->boot_wait_s,
            c->led == PDX_LED_OFF ? "OFF" : c->led == PDX_LED_MIN ? "MIN" : "NORMAL", c->telem ? "ON" : "OFF", c->callsign,
@@ -211,7 +228,7 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         else return "auto ON/OFF";
     } else if (!strcasecmp(key, "freq")) {
         char *e;
-        const double f = strtod(value, &e);
+        const double f = pdx_strtod_dec(value, &e);
         const uint32_t khz = (uint32_t)(f * 1000.0 + 0.5);
         if (e == value || *e || khz < PDX_RF_FMIN_KHZ || khz > PDX_RF_FMAX_KHZ) return "freq 2300.000..2450.000 MHz";
         c->freq_khz = khz;
@@ -269,7 +286,8 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         else if (!strcasecmp(value, "video")) c->mono_src = PDX_MONO_USR_VIDEO;
         else if (!strcasecmp(value, "image")) c->mono_src = PDX_MONO_USR_IMAGE;
         else if (!strcasecmp(value, "live")) c->mono_src = PDX_MONO_LIVE;
-        else return "monosrc STD/VIDEO/IMAGE/LIVE";
+        else if (!strcasecmp(value, "sd")) c->mono_src = PDX_MONO_SD;
+        else return "monosrc STD/VIDEO/IMAGE/LIVE/SD";
     } else if (!strcasecmp(key, "cammode")) {
         if (!strcasecmp(value, "full")) c->cam_mode = PDX_CAMMODE_FULL;
         else if (!strcasecmp(value, "pip")) c->cam_mode = PDX_CAMMODE_PIP;
@@ -290,7 +308,7 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         strcpy(c->fec, ok[i]);
     } else if (!strcasecmp(key, "lo")) {                 /* oscillatore locale esterno in MHz, 0 = nessun mixer */
         char *e;
-        const double f = strtod(value, &e);
+        const double f = pdx_strtod_dec(value, &e);
         if (e == value || *e || f < 0.0 || f * 1000.0 > PDX_LO_MAX_KHZ) return "lo 0..100000 MHz (0 = nessun mixer)";
         c->lo_khz = (uint32_t)(f * 1000.0 + 0.5);
     } else if (!strcasecmp(key, "telem")) {
@@ -339,8 +357,70 @@ static bool wait_s(uint32_t s, pdx_rf_abort_fn abort_fn)
     return true;
 }
 
+/* ultimo errore della camera nel ciclo: sopravvive al riavvio software di fine TX, così la dashboard lo mostra */
+#define CAM_ERR_MAGIC 0x43414D45u                         /* "CAME" */
+typedef struct {
+    uint32_t magic, count;
+    char why[40];
+} cam_err_t;
+RTC_NOINIT_ATTR static cam_err_t cam_err;
+
+static void cam_err_set(const char *why)
+{
+    if (!why) { cam_err.magic = 0; return; }
+    if (cam_err.magic != CAM_ERR_MAGIC) cam_err.count = 0;
+    cam_err.magic = CAM_ERR_MAGIC;
+    cam_err.count++;
+    snprintf(cam_err.why, sizeof(cam_err.why), "%s", why);
+}
+
+const char *pdx_cam_last_error(uint32_t *count)
+{
+    if (cam_err.magic != CAM_ERR_MAGIC) return NULL;
+    cam_err.why[sizeof(cam_err.why) - 1] = 0;
+    if (count) *count = cam_err.count;
+    return cam_err.why;
+}
+
+/* scaletta della microSD: posizione in RTC (il beacon si riavvia nelle pause con il Parrot o il Wi-Fi cliente) */
+#define SD_IDX_MAGIC 0x53444958u                          /* "SDIX" */
+RTC_NOINIT_ATTR static uint32_t sd_idx_magic, sd_idx;
+
+static uint32_t sd_pos(void)
+{
+    if (sd_idx_magic != SD_IDX_MAGIC) { sd_idx_magic = SD_IDX_MAGIC; sd_idx = 0; }
+    return sd_idx;
+}
+
+const char *pdx_sd_next_name(void)
+{
+    if (!pdx_ext.sd_n) return "";
+    return pdx_ext.sd[sd_pos() % pdx_ext.sd_n];
+}
+
+/* prossimo file valido della scaletta (al massimo un giro), poi la posizione avanza: NULL se nessuno va */
+static const uint8_t *sd_take(char *name, size_t nn)
+{
+    const unsigned n = pdx_ext.sd_n;
+    for (unsigned k = 0; k < n; k++) {
+        const uint32_t i = (sd_pos() + k) % n;
+        uint32_t sz;
+        char d[96];
+        const uint8_t *es = pdx_sd_load(pdx_ext.sd[i], &sz, d, sizeof(d));
+        if (es) {
+            sd_idx = (i + 1u) % n;
+            snprintf(name, nn, "%s", pdx_ext.sd[i]);
+            printf("BEACON microSD %u/%u: %s (%.2f MB, %s)\n", (unsigned)(i + 1u), n, pdx_ext.sd[i], sz / 1048576.0, d);
+            return es;
+        }
+        printf("BEACON microSD %s saltato: %s\n", pdx_ext.sd[i], d);
+    }
+    return NULL;
+}
+
 /* un segmento del ciclo; restituisce false se la TX è stata fermata */
-static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, pdx_rf_abort_fn tx_abort, bool *sent)
+static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs, pdx_rf_abort_fn tx_abort, bool *sent,
+                    const char *qso1, const char *qso2, const char *qso_prov)
 {
     bool inv;
     const uint64_t fin = pdx_cfg_final_khz(c, c->freq_khz, &inv);
@@ -365,13 +445,31 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, pdx_rf_abort_
             lc.video = PDX_LV_IMG;
             lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
             lc.ovl_full = true;
+        } else if (c->mono_src == PDX_MONO_SD) {          /* 30/11: scaletta della microSD a rotazione */
+            char nm[PDX_EXT_SD_NAME];
+            const uint8_t *v = pdx_ext.sd_n ? sd_take(nm, sizeof(nm)) : NULL;
+            if (v) lc.es = v;
+            else {
+                const uint8_t *u = pdx_media_map(PDX_MEDIA_ES_USR, NULL);
+                printf("BEACON scaletta microSD %s: %s\n", pdx_ext.sd_n ? "senza file validi" : "vuota",
+                       u ? "video personalizzato della flash" : "monoscopio standard");
+                if (u) lc.es = u;
+            }
         }
-    } else {
+    }
+    if (qso1 && qso1[0]) {                                /* QSO automatico: barre con il messaggio in sovrimpressione */
+        lc.video = PDX_LV_IMG;
+        lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
+        lc.ovl_full = true;
+        lc.qrk1 = qso1;
+        lc.qrk2 = qso2;
+        if (qso_prov) lc.provider = qso_prov;
+    } else if (!mono) {
         lc.video = c->cam_mode == PDX_CAMMODE_PIP ? PDX_LV_PIP : PDX_LV_CAM;
         lc.bg = c->pip_bg && usr_img ? usr_img : pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
     }
     if (!pdx_rf_tune(c->freq_khz)) { printf("BEACON ERR sintonia\n"); return false; }
-    const uint32_t want = (uint32_t)(mono ? c->mono_s : c->cam_s) * 1000u;
+    const uint32_t want = secs * 1000u;
     printf("BEACON ciclo %u: %s %.3f MHz SR %u kS FEC %s livello %.1f dB per %u s\n", (unsigned)cycle,
            pdx_live_video_name(lc.video), c->freq_khz / 1000.0, (unsigned)(lc.sr / 1000u), c->fec, pdx_amp_to_level(c->amp),
            (unsigned)(want / 1000u));
@@ -379,8 +477,58 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, pdx_rf_abort_
     fflush(stdout);
     const char *why = NULL;
     pdx_led_tx(pdx_amp_to_level(c->amp));
-    const uint32_t ms = pdx_live_play(&lc, want, tx_abort, &why);
+    uint32_t ms = pdx_live_play(&lc, want, tx_abort, &why);
     pdx_led_idle();
+    if (why && !mono && !(qso1 && qso1[0])) {
+        /* 30/11: la camera non parte (prima il segmento veniva saltato in silenzio e con il solo segmento camera il
+         * ciclo si fermava): al suo posto il monoscopio standard per lo stesso tempo, errore ricordato per la dashboard */
+        cam_err_set(why);
+        printf("BEACON camera non disponibile (%s): monoscopio standard al posto della camera\n", why);
+        if (lc.sr < 125000u) {                            /* sotto 125 kS il monoscopio precodificato non sta nel TS */
+            lc.video = PDX_LV_IMG;
+            lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
+            lc.ovl_full = true;
+        } else {
+            lc.video = PDX_LV_ES;
+            lc.es = pdx_media_map(PDX_MEDIA_ES_STD, NULL);
+        }
+        why = NULL;
+        pdx_led_tx(pdx_amp_to_level(c->amp));
+        ms = pdx_live_play(&lc, want, tx_abort, &why);
+        pdx_led_idle();
+    } else if (!why && !mono && !(qso1 && qso1[0])) {
+        cam_err_set(NULL);
+    }
+    /* 01/12: un file della scaletta che non si può trasmettere (es. creato per uno SR più alto: non sta nel TS) non
+     * ferma più il ciclo ("nessun segmento trasmesso"): si provano gli altri file, poi il video personalizzato della
+     * flash, poi il monoscopio standard */
+    if (why && mono && c->mono_src == PDX_MONO_SD && !(qso1 && qso1[0])) {
+        unsigned others = pdx_ext.sd_n > 1 ? pdx_ext.sd_n - 1u : 0u;
+        int stage = 0;                                     /* 0 altri file, 1 video della flash, 2 standard */
+        while (why && stage <= 2) {
+            printf("BEACON microSD: file non trasmissibile (%s)\n", why);
+            const uint8_t *v = NULL;
+            char nm[PDX_EXT_SD_NAME];
+            if (stage == 0 && others) { others--; v = sd_take(nm, sizeof(nm)); }
+            if (!v && stage == 0) stage = 1;
+            if (!v && stage == 1) {
+                stage = 2;
+                v = pdx_media_map(PDX_MEDIA_ES_USR, NULL);
+                if (v) printf("BEACON al suo posto il video personalizzato della flash\n");
+            }
+            if (!v && stage == 2) {
+                stage = 3;
+                v = pdx_media_map(PDX_MEDIA_ES_STD, NULL);
+                printf("BEACON al suo posto il monoscopio standard\n");
+            }
+            if (!v) break;
+            lc.es = v;
+            why = NULL;
+            pdx_led_tx(pdx_amp_to_level(c->amp));
+            ms = pdx_live_play(&lc, want, tx_abort, &why);
+            pdx_led_idle();
+        }
+    }
     if (why) {
         printf("BEACON ERR %s: segmento saltato\n", why);
         return true;
@@ -401,8 +549,8 @@ uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_
     }
     for (uint32_t cycle = 1;; cycle++) {
         bool sent = false;
-        if (c->mono_s && !segment(c, cycle, true, tx_abort, &sent)) return cycle - 1;
-        if (c->cam_s && !segment(c, cycle, false, tx_abort, &sent)) return cycle - 1;
+        if (c->mono_s && !segment(c, cycle, true, c->mono_s, tx_abort, &sent, NULL, NULL, NULL)) return cycle - 1;
+        if (c->cam_s && !segment(c, cycle, false, c->cam_s, tx_abort, &sent, NULL, NULL, NULL)) return cycle - 1;
         if (!sent) {
             printf("BEACON nessun segmento trasmesso: ciclo fermato\n");
             return cycle - 1;
@@ -413,4 +561,10 @@ uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_
             if (pause_fn ? !pause_fn(c, c->pause_s) : !wait_s(c->pause_s, NULL)) return cycle;
         }
     }
+}
+
+bool pdx_beacon_segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs, pdx_rf_abort_fn tx_abort,
+                        bool *sent, const char *qso1, const char *qso2, const char *qso_prov)
+{
+    return segment(c, cycle, mono, secs, tx_abort, sent, qso1, qso2, qso_prov);
 }

@@ -36,11 +36,13 @@ def rrc_H(f: np.ndarray, sr: float, beta: float = 0.35) -> np.ndarray:
     return h
 
 
-def make_ts(call: str, provider: str, bitrate: float, seconds: float, codec: str, path: Path, keyint: int = 25) -> None:
+def make_ts(call: str, provider: str, bitrate: float, seconds: float, codec: str, path: Path, keyint: int = 25,
+            audio: str | None = None, acodec: str = "aac", abitrate: int = 32) -> None:
+    """audio: file da usare come audio (ripetuto) al posto del tono a 800 Hz; acodec aac | mp2 (T1 telecontrollo)"""
     ff = shutil.which("ffmpeg")
     if not ff:
         raise SystemExit("ffmpeg non trovato")
-    video_k = max(60, int(bitrate * 0.72 / 1000) - 32)
+    video_k = max(60, int(bitrate * 0.72 / 1000) - abitrate)
     font = "C\\:/Windows/Fonts/arialbd.ttf"
     vf = (f"drawtext=fontfile='{font}':text='{call}':fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:"
           f"boxborderw=10:x=(w-text_w)/2:y=40,"
@@ -50,8 +52,8 @@ def make_ts(call: str, provider: str, bitrate: float, seconds: float, codec: str
             ["-c:v", "libx265", "-preset", "fast", "-b:v", f"{video_k}k",
              "-x265-params", f"keyint={keyint}:min-keyint={keyint}:scenecut=0:bframes=0:vbv-maxrate={video_k}:vbv-bufsize={video_k}:log-level=error"])
     cmd = [ff, "-hide_banner", "-loglevel", "error", "-y",
-           "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=frequency=800:sample_rate=48000",
-           "-t", f"{seconds:.3f}", "-vf", vf, *venc, "-c:a", "aac", "-b:a", "32k", "-ac", "1",
+           "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", *(["-stream_loop", "-1", "-i", audio] if audio else ["-f", "lavfi", "-i", "sine=frequency=800:sample_rate=48000"]),
+           "-t", f"{seconds:.3f}", "-vf", vf, *venc, "-map", "0:v", "-map", "1:a", "-c:a", acodec, "-b:a", f"{abitrate}k", "-ar", "48000", "-ac", "1",
            "-f", "mpegts", "-muxrate", str(int(bitrate)), "-pcr_period", "40", "-sdt_period", "0.5",
            "-metadata", f"service_name={call}", "-metadata", f"service_provider={provider}", str(path)]
     subprocess.run(cmd, check=True)
@@ -146,6 +148,9 @@ def main():
     p.add_argument("--keyint", type=int, default=25, help="distanza tra due immagini chiave, fotogrammi (25 = 1 s)")
     p.add_argument("--burst", action="append", default=[],
                    help="raffica di disturbo t:durata:dB (secondi dall'inizio del segnale; dB sopra il segnale), ripetibile")
+    p.add_argument("--audio", help="file audio del TS (es. toni del telecontrollo), ripetuto; senza: tono 800 Hz")
+    p.add_argument("--acodec", choices=["aac", "mp2"], default="aac")
+    p.add_argument("--abitrate", type=int, default=32, help="kbit/s dell'audio")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--keep-ts", help="salva il TS sorgente")
     a = p.parse_args()
@@ -155,7 +160,8 @@ def main():
     nframes = max(2, int((a.seconds + a.skip) * a.sr / e.frame_symbols))
     with tempfile.TemporaryDirectory() as td:
         tsp = Path(td) / "src.ts"
-        make_ts(a.call, a.provider, bitrate, nframes * e.frame_symbols / a.sr + 0.5, a.codec, tsp, a.keyint)
+        make_ts(a.call, a.provider, bitrate, nframes * e.frame_symbols / a.sr + 0.5, a.codec, tsp, a.keyint,
+                a.audio, a.acodec, a.abitrate)
         ts = tsp.read_bytes()
     si, sq, ts = encode_frames(e, ts, nframes)
     skip = int(a.skip * a.sr)                                        # la cattura parte a metà: si scartano i primi simboli

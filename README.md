@@ -9,6 +9,35 @@ on the ESP32-S3 itself. No SDR, PC or Raspberry Pi needed.
 
 ![Received with Portsdown 4 and Minitiouner, MER 26 dB](docs/img/test_mer_20261030/05_m9.6dB_MER26.0.jpg)
 
+## New in v1.3.0 — Full Release
+
+- **microSD playlist:** up to 8 test cards (`.bin`, up to 4 MB each) on the board's microSD, transmitted in rotation, one
+  per cycle. Upload them **over Wi-Fi** from the dashboard or from [PDX Beacon Studio](https://github.com/Photoluis/PDX-Beacon-Studio),
+  or copy them into the `beacon` folder with a card reader. A file that does not fit the transport stream is skipped
+  (with the reason on the serial log) and the cycle goes on.
+- **Smooth video on every receiver:** the on-board TS multiplexer was rebuilt (PAT/PMT every 0.25 s, PCR every 80 ms,
+  up to 8 AAC frames per PES, check on the real packet budget). Before, a test card close to the TS capacity reached the
+  receiver late and live decoders (DecSAT, Portsdown, MiniTiouner) froze for ~2 s; the stream time now also continues
+  across the restarts between cycles (a receiver left locked no longer sees the clock jump back).
+- **Wi-Fi client:** in configuration and in the cycle pauses the beacon joins your home network (address from the
+  router, time from NTP); if the network does not answer the usual `<CALLSIGN>-BEACON` hotspot starts.
+- **Dashboard in 12 languages** (IT EN DE ES FR PT NL PL EL JA AR RU, Russian is new), four tabs: BEACON · REMOTE CONTROL ·
+  STATION / PA · NETWORK / SLOTS; the page is stored compressed (gzip) in the firmware.
+- **New standard test card** sized for 250 kS FEC 1/2 and up. Test cards made with PDX Beacon Studio carry the minimum
+  SR and FEC in their name, e.g. `IZ7PDX_SR_Min_500kS_FEC1-2.bin`.
+- **Experimental (built in, not yet tested on the air):** remote control with sub-audio tone pairs (21 channels,
+  authorised callsigns, QSY, [commands](docs/TELECONTROLLO_COMANDI.md)), 5-relay PTT sequencer for an external PA,
+  crystal correction with temperature, **Silent Parrot** (listens only and answers stations on its frequency and SR),
+  **GPS time** (NEO-6M on GPIO14), **synchronised 60 s slots** like FT8/WSPR and an **automatic QSO** between two
+  beacons. Reports are welcome.
+
+| Received with DecSAT v1.17 — 500 kS QPSK 3/4, Es/N0 31 dB | microSD playlist and Wi-Fi upload in the dashboard |
+|---|---|
+| ![Pd4Pdx test card from the microSD, DecSAT](docs/img/v130_decsat_pd4pdx_500k34.jpg) | ![microSD section of the dashboard](docs/img/v130_microsd_playlist.jpg) |
+| ![Halloween test card relayed by IQ7GC/B](docs/img/v130_decsat_halloween.jpg) | ![IZ7PDX/B drone video, SR min 500 kS FEC 1/2](docs/img/v130_decsat_iz7pdx_drone.jpg) |
+
+![IQ7GC/B test card, QPSK 4/5, received with DecSAT](docs/img/v130_decsat_iq7gc.jpg)
+
 ## Features
 
 - **DVB-S2 QPSK**, symbol rate **125 / 250 / 333 / 500 / 1000 kS/s** (1000 kS with the test card only), FEC 1/2 to
@@ -29,8 +58,11 @@ on the ESP32-S3 itself. No SDR, PC or Raspberry Pi needed.
   external push button to GND).
 - **Telemetry overlay** (optional): chip temperature, uptime and cycle number; temperature also on the web page and in
   the serial log at the end of every segment. **QTH locator** in the overlay and in the DVB service provider name.
-- **Web set-up from your phone** in 11 languages (IT, EN, DE, ES, FR, PT, NL, PL, EL, JA, AR) while not transmitting;
-  full serial command set.
+- **Web set-up from your phone** in 12 languages (IT, EN, DE, ES, FR, PT, NL, PL, EL, JA, AR, RU) while not
+  transmitting, on the beacon hotspot or on your home network; full serial command set.
+- **Custom test cards** made with [PDX Beacon Studio](https://github.com/Photoluis/PDX-Beacon-Studio) (Windows and
+  Linux, 12 languages): drop a video or a picture, choose the minimum SR and FEC, upload to the microSD over Wi-Fi.
+- Also builds for the **Seeed XIAO ESP32S3 Plus** (no camera, down to 40 kS) — thanks to OK1CDJ.
 
 ## Install
 
@@ -49,7 +81,9 @@ The firmware is built with ESP-IDF, not Arduino: no Arduino IDE is needed to ins
   ([italiano](docs/PARROT_GUIDE_it.md))
 - [The project](docs/PROGETTO.md) (Italian; [complete PDF](docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf), also offline)
 - [Presentation in 11 languages](docs/presentazione/) with an invitation to collaborate (Markdown + PDF)
-- [Custom test cards](docs/MONOSCOPIO.md) (Italian)
+- [Custom test cards](docs/MONOSCOPIO.md) (Italian) — easier with [PDX Beacon Studio](https://github.com/Photoluis/PDX-Beacon-Studio)
+- [Remote control](docs/TELECONTROLLO.md) and [its serial commands](docs/TELECONTROLLO_COMANDI.md) (Italian, experimental)
+- [What's new in v1.3.0](docs/RELEASE_v1.3.0.md) · [one-page PDF](docs/ESP32-S3-CAM_PDX_DATV_Beacon_v1.3.0_news.pdf)
 - [MER / linearity test](docs/TEST_MER_20261030.md), 30 Oct 2026 (Italian)
 
 ## Hardware
@@ -59,7 +93,8 @@ The firmware is built with ESP-IDF, not Arduino: no Arduino IDE is needed to ins
 - 13 cm antenna. **A band-pass filter on the output is required for on-air use**: the DAC produces images.
 - **RF output on the PCB antenna by default:** to use the IPEX connector (needed for the filter and for power
   measurements) a tiny 0402 part on the module must be moved — see [docs/ANTENNA_IPEX.md](docs/ANTENNA_IPEX.md).
-- A DVB-S2 receiver (e.g. Minitiouner / Portsdown 4).
+- A DVB-S2 receiver (e.g. Minitiouner / Portsdown 4, or a PlutoSDR with DecSAT).
+- Optional: microSD card (FAT32) in the board's slot; NEO-6M GPS module (TX → GPIO14) for the experimental slots.
 - **Not recommended:** a DevKitC-1 type board tested on 15/11/2026 had a ≈ 28 ppm frequency error, high chip
   temperature and low output — see [docs/BOARD_NOT_RECOMMENDED.md](docs/BOARD_NOT_RECOMMENDED.md).
 

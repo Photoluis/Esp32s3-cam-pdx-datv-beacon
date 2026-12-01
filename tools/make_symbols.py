@@ -73,17 +73,44 @@ def find_ffmpeg(name: str = "ffmpeg") -> str:
     return hits[0]
 
 
-def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loop_s: float | None = None) -> None:
+def drawtext_font() -> str:
+    """font grassetto per il filtro drawtext di ffmpeg, già con i due punti protetti: Arial su Windows, DejaVu Sans
+    (incluso nel pacchetto Linux di PDX Beacon Studio, o quello del sistema) altrove"""
+    if os.name == "nt":
+        return "C\\:/Windows/Fonts/arialbd.ttf"
+    cands = []
+    if getattr(sys, "frozen", False):
+        cands.append(os.path.join(getattr(sys, "_MEIPASS", ""), "fonts", "DejaVuSans-Bold.ttf"))
+    cands += ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              "/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
+    for c in cands:
+        if os.path.isfile(c):
+            return c.replace(":", "\\:")
+    try:
+        out = subprocess.run(["fc-match", "-f", "%{file}", "sans:bold"], capture_output=True, text=True, timeout=5).stdout
+        if out and os.path.isfile(out):
+            return out.replace(":", "\\:")
+    except OSError:
+        pass
+    raise SystemExit("nessun font trovato per le scritte (installare DejaVu Sans)")
+
+
+def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loop_s: float | None = None,
+            video_k: int | None = None) -> None:
     """monoscopio H.265 + tono AAC in un TS CBR a bitrate bit/s (ffmpeg).
     loop_s: aggiunge in basso una fascia per vedere i fotogrammi persi: barra a scanner (avanti e indietro in un GOP,
     un passo a ogni fotogramma), avanzamento del loop su una scala con una tacca al secondo, contatore e tempo."""
     audio_k = getattr(a, "audio_kbps", None) or 32
-    video_k = int(bitrate * 0.80 / 1000) - audio_k            # margine per PSI, PCR e riempimento CBR
-    font = "C\\:/Windows/Fonts/arialbd.ttf"
+    if video_k is None:                                        # make_es passa il conto del multiplexer del firmware
+        video_k = int(bitrate * 0.80 / 1000) - audio_k        # margine per PSI, PCR e riempimento CBR
+    font = drawtext_font()
     fec_txt = getattr(a, "fec_label", a.fec)
     # no_sr: monoscopi del beacon (make_es.py), trasmessi a qualsiasi SR: niente SR nell'immagine (lo mostra il ricevitore)
     sr_txt = "" if getattr(a, "no_sr", False) else f"SR {a.sr // 1000} kS  "
-    lines = [a.callsign, f"BEACON DATV  {a.label_freq}" if a.label_freq else "BEACON DATV",
+    free = "".join(ch for ch in (a.label_freq or "") if ch not in "'\\%:;,[]=")
+    lines = [a.callsign, f"BEACON DATV  {free}" if free else "BEACON DATV",
              f"DVB-S2 QPSK  {fec_txt + '  ' if fec_txt else ''}{sr_txt}H.265"]
     text = ",".join(
         f"drawtext=fontfile='{font}':text='{t}':fontcolor=white:fontsize={56 if k == 0 else 26}:box=1:boxcolor=black@0.6"

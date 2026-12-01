@@ -18,6 +18,8 @@ typedef void (*pdx_cam_overlay_fn)(uint8_t *yuyv, int w, int h, void *ctx);
 void pdx_cam_set_flip(bool h, bool v);
 /* encoder (e camera se serve; la camera si inizializza una sola volta). Da chiamare dal core 1. */
 const char *pdx_cam_live_init(int fps, int kbps, bool camera);
+/* libera encoder e immagine di lavoro (la camera resta accesa): dopo PARROTDUMP, per avere la PSRAM per un nuovo RXDEC */
+void pdx_cam_live_release(void);
 /* compone un fotogramma (bg = immagine 320x240 YUYV per PiP e IMG, se ne usa la fascia centrale 320x180), applica la sovrimpressione e lo codifica in out;
  * restituisce i byte (0 = errore) */
 uint32_t pdx_cam_live_frame(pdx_live_src_t src, const uint8_t *bg, uint8_t *out, uint32_t cap, pdx_cam_overlay_fn ovl,

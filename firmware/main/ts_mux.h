@@ -34,6 +34,13 @@ typedef struct {
 } pdx_es_cursor_t;
 
 #define PDX_VQ_LEN 4                     /* fotogrammi in coda (modo camera) */
+#define PDX_MUX_ABUF 1024                /* byte massimi di un PES audio */
+#define PDX_MUX_AGROUP 8                 /* frame AAC massimi in un PES audio (8 x 21,3 ms) */
+/* intervalli delle tabelle (s): normale / TS sotto 150 kbit/s */
+#define PDX_MUX_PSI_S 0.25
+#define PDX_MUX_PSI_LOW_S 0.5
+#define PDX_MUX_PCR_S 0.08
+#define PDX_MUX_PCR_LOW_S 0.1
 
 typedef struct {
     uint8_t *buf;                        /* fornito dal chiamante, resta valido finché il PES non è stato inviato */
@@ -62,6 +69,7 @@ typedef struct {
     const pdx_es_header_t *es;
     pdx_es_cursor_t v, a;
     uint32_t late;                       /* PES iniziati dopo il loro tempo di decodifica */
+    uint8_t abuf[PDX_MUX_ABUF];          /* più frame AAC consecutivi in un solo PES (meno riempimento) */
     uint32_t stats_null, stats_video, stats_audio;
 } pdx_mux_t;
 
@@ -74,3 +82,7 @@ bool pdx_mux_vq_space(const pdx_mux_t *m);              /* c'è posto per un fot
 pdx_vq_entry_t *pdx_mux_vq_slot(pdx_mux_t *m);          /* posto libero: il chiamante riempie buf, len, pts */
 void pdx_mux_vq_commit(pdx_mux_t *m);                   /* mette in coda il fotogramma del posto libero */
 void pdx_mux_next(pdx_mux_t *m, uint8_t pkt[188]);      /* prossimo pacchetto da 188 byte */
+void pdx_mux_before_reboot(void);                       /* il tempo del flusso prosegue dopo il riavvio (RTC) */
+/* bit/s che il multiplexer userà davvero per il file ES (pacchetti interi di video e audio raggruppato, PAT/PMT, PCR,
+ * SDT) a un TS di rate bit/s: deve restare sotto il rate, altrimenti il video arriva dopo il suo PTS */
+double pdx_mux_need_bps(const uint8_t *es_file, bool with_video, bool with_audio, double rate);

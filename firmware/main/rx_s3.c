@@ -20,6 +20,8 @@
 #include "freertos/task.h"
 #include "rx_lo_plan.h"
 #include "led_status.h"
+#include "station_seq.h"
+#include "xtal_cal.h"
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
@@ -183,12 +185,14 @@ bool pdx_rx_led_used;
 
 const char *pdx_rx_start(uint32_t lo_hz, unsigned gain)
 {
+    pdx_seq_rx_now();                              /* relè della stazione in RX prima di ascoltare */
     pdx_led_rx();                                  /* semaforo: verde = radio in ricezione */
     pdx_rx_led_used = true;
     struct esp32s3_lo_plan plan;
-    const char *e = tune_pll(lo_hz, &plan);
+    const int32_t corr = pdx_xtal_corr_hz(lo_hz);  /* correzione del quarzo (xtal_cal), come in TX */
+    const char *e = tune_pll((uint32_t)((int64_t)lo_hz + corr), &plan);
     if (e) return e;
-    lo_eff = plan.lo_hz;
+    lo_eff = (uint32_t)((int64_t)plan.lo_hz - corr);   /* LO effettivo nella scala vera */
     e = configure_rx(gain);
     if (e) return e;
     const uint8_t mode = plan.mode == ESP32S3_LO_5_6 ? ESP32S3_CKGEN_5_6_BIT : 0;

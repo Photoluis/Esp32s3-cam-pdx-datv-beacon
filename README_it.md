@@ -9,7 +9,37 @@ sono calcolati sull'ESP stesso.
 
 ![Ricezione con Portsdown 4 e Minitiouner, MER 26 dB](docs/img/test_mer_20261030/05_m9.6dB_MER26.0.jpg)
 
-## Stato (06/11/2026, v1.2.0)
+## Novità della v1.3.0 — Full Release
+
+- **Scaletta sulla microSD:** fino a 8 monoscopi (`.bin`, fino a 4 MB l'uno) sulla microSD della scheda, trasmessi a
+  rotazione, uno per ciclo. Si caricano **via Wi-Fi** dalla dashboard o da
+  [PDX Beacon Studio](https://github.com/Photoluis/PDX-Beacon-Studio), oppure si copiano nella cartella `beacon` con un
+  lettore di schede. Un file che non sta nel flusso viene saltato (con il motivo sulla seriale) e il ciclo prosegue.
+- **Video fluido su ogni ricevitore:** il multiplexer TS della scheda è stato rifatto (PAT/PMT ogni 0,25 s, PCR ogni
+  80 ms, fino a 8 frame AAC per PES, controllo sul conto vero dei pacchetti). Prima un monoscopio vicino alla capacità
+  del flusso arrivava in ritardo e i decoder dal vivo (DecSAT, Portsdown, MiniTiouner) si fermavano per ~2 s; ora il
+  tempo del flusso prosegue anche attraverso i riavvii tra un ciclo e l'altro (un ricevitore rimasto agganciato non vede più
+  il tempo tornare indietro).
+- **Wi-Fi cliente:** in configurazione e nelle pause del ciclo il beacon si collega alla rete di casa (indirizzo dal
+  router, ora da NTP); se la rete non risponde parte il solito hotspot `<QRZ>-BEACON`.
+- **Dashboard in 12 lingue** (IT EN DE ES FR PT NL PL EL JA AR RU, il russo è nuovo), quattro schede: BEACON ·
+  TELECONTROLLO · STAZIONE / PA · RETE / SLOT; la pagina sta nel firmware compressa (gzip).
+- **Nuovo monoscopio standard** dimensionato per 250 kS FEC 1/2 e oltre. I monoscopi creati con PDX Beacon Studio
+  portano nel nome SR e FEC minimi, es. `IZ7PDX_SR_Min_500kS_FEC1-2.bin`.
+- **Sperimentali (presenti, non ancora collaudati in aria):** telecontrollo a coppie di toni sub-audio (21 canali,
+  nominativi autorizzati, QSY, [comandi](docs/TELECONTROLLO_COMANDI.md)), sequencer PTT a 5 relè per un PA esterno,
+  correzione del quarzo con la temperatura, **Parrot Muto** (solo ascolto, risponde a chi trasmette sulla sua frequenza
+  e con il suo SR), **ora dal GPS** (NEO-6M su GPIO14), **slot sincronizzati da 60 s** come FT8/WSPR e **QSO automatico**
+  tra due beacon. Le segnalazioni sono benvenute.
+
+| Ricevuto con DecSAT v1.17 — 500 kS QPSK 3/4, Es/N0 31 dB | Scaletta microSD e caricamento Wi-Fi nella dashboard |
+|---|---|
+| ![Monoscopio Pd4Pdx dalla microSD, DecSAT](docs/img/v130_decsat_pd4pdx_500k34.jpg) | ![Sezione microSD della dashboard](docs/img/v130_microsd_playlist.jpg) |
+| ![Monoscopio di Halloween ritrasmesso da IQ7GC/B](docs/img/v130_decsat_halloween.jpg) | ![Video dal drone IZ7PDX/B, SR min 500 kS FEC 1/2](docs/img/v130_decsat_iz7pdx_drone.jpg) |
+
+![Monoscopio IQ7GC/B, QPSK 4/5, ricevuto con DecSAT](docs/img/v130_decsat_iq7gc.jpg)
+
+## Stato (01/12/2026, v1.3.0)
 
 | Funzione | Stato |
 |---|---|
@@ -18,7 +48,7 @@ sono calcolati sull'ESP stesso.
 | Multiplexer TS sull'ESP (PAT/PMT/SDT, PCR, PTS sempre crescenti, CBR) | collaudato: MER 25–26 dB, nessuna interruzione |
 | Monoscopio H.265 640x360 + tono AAC, loop di 19,2 s senza stacchi | collaudato |
 | Camera dal vivo (H.264, dalla v1.2.0 320x180 16:9, ribaltabile), PiP, monoscopi personalizzati, monoscopio con dati in tempo reale | collaudato: MER 24–25 dB |
-| Beacon autonomo, configurazione da web (11 lingue) e da seriale, livello in dB, FEC dal menu | collaudato |
+| Beacon autonomo, configurazione da web (12 lingue, anche dalla rete di casa) e da seriale, livello in dB, FEC dal menu | collaudato |
 | Uscita come IF verso un mixer esterno, frequenza finale in video e nella SDT | collaudato con OL fittizio; compensazione dello spettro invertito da provare con un mixer vero |
 | LED di stato a semaforo (verde ricezione, giallo standby, rosso lampeggiante in TX più veloce a livello più alto; normale, minimo, spento) (v1.2.0) | collaudato |
 | Telemetria in sovrimpressione (temperatura del chip, accensione, ciclo) | collaudato |
@@ -26,6 +56,8 @@ sono calcolati sull'ESP stesso.
 | QTH locator in sovrimpressione e nel fornitore SDT, livello a cursore −40…−5 dB (v1.1.0) | collaudato |
 | **Modo Parrot** (v1.2.0): ascolto nelle pause, decodifica DVB-S2 sul chip, risposta in aria con QSO, MER, margine, RF, SR, FEC, scarto e costellazione — [guida](docs/PARROT_GUIDE_it.md) | collaudato in aria con Portsdown 4: 333 kS MER 18,6–20,1 dB, 500 kS MER 13,5 dB |
 | Schema del ciclo nella pagina web, pulsante di STOP su GPIO0 (v1.2.0) | collaudato |
+| Scaletta microSD, caricamento via Wi-Fi, Wi-Fi cliente con NTP, multiplexer senza ritardi del video (v1.3.0) | collaudato (DecSAT, 500 kS) |
+| Telecontrollo, sequencer a relè, correzione del quarzo, Parrot Muto, GPS, slot sincronizzati, QSO automatico (v1.3.0) | sperimentale: provato senza RF |
 
 ## Installazione
 
@@ -43,7 +75,10 @@ Il firmware è scritto con ESP-IDF, non con Arduino: per installarlo non serve l
 - [Il progetto](docs/PROGETTO.md): perché l'ESP32-S3, come funziona, tappe dello sviluppo, risultati
   ([PDF completo](docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf), anche offline)
 - [Presentazione in 11 lingue](docs/presentazione/) con l'invito a collaborare (Markdown + PDF)
-- [Monoscopio personalizzato](docs/MONOSCOPIO.md): immagini dal telefono, video dal PC, monoscopio di Halloween
+- [Monoscopio personalizzato](docs/MONOSCOPIO.md): immagini dal telefono, video dal PC, monoscopio di Halloween —
+  più semplice con [PDX Beacon Studio](https://github.com/Photoluis/PDX-Beacon-Studio)
+- [Telecontrollo](docs/TELECONTROLLO.md) e [comandi seriali](docs/TELECONTROLLO_COMANDI.md) (sperimentale)
+- [Novità della v1.3.0](docs/RELEASE_v1.3.0.md) · [PDF di una pagina](docs/ESP32-S3-CAM_PDX_DATV_Beacon_v1.3.0_novita.pdf)
 - [Prova MER / linearità](docs/TEST_MER_20261030.md) del 30/10/2026
 - [Timeline della pubblicazione](docs/PUBBLICAZIONE.md) e [piano di diffusione](docs/DIFFUSIONE.md)
 
@@ -54,7 +89,9 @@ Il firmware è scritto con ESP-IDF, non con Arduino: per installarlo non serve l
 - Antenna per i 13 cm. **Per l'uso in aria è necessario un filtro passa-banda** sull'uscita: il DAC genera immagini.
 - **Uscita RF di fabbrica sull'antenna stampata:** per usare il connettore IPEX (necessario per il filtro e per le
   misure di potenza) va spostato un minuscolo componente 0402 sul modulo — vedi [docs/ANTENNA_IPEX.md](docs/ANTENNA_IPEX.md#italiano).
-- Ricevitore DVB-S2 per la prova (es. Minitiouner / Portsdown 4).
+- Ricevitore DVB-S2 per la prova (es. Minitiouner / Portsdown 4, oppure una PlutoSDR con DecSAT).
+- Facoltativi: microSD (FAT32) nello slot della scheda; modulo GPS NEO-6M (TX → GPIO14) per gli slot sperimentali.
+- Compila anche per la **Seeed XIAO ESP32S3 Plus** (senza camera, fino a 40 kS) — grazie a OK1CDJ.
 - **Sconsigliata:** una scheda tipo DevKitC-1 provata il 15/11/2026 aveva un errore di frequenza di ≈ 28 ppm,
   temperatura del chip alta e potenza bassa — vedi [docs/BOARD_NOT_RECOMMENDED.md](docs/BOARD_NOT_RECOMMENDED.md#italiano).
 

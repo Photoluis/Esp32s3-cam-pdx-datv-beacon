@@ -1,6 +1,48 @@
 # Changelog
 
-## In sviluppo
+## v1.3.0 — 01/12/2026 (Full Release)
+
+- **Scaletta microSD** (SDMMC 1 bit, FAT32, cartella `/beacon`): fino a 8 monoscopi `.bin` da 4 MB trasmessi a
+  rotazione; caricamento via Wi-Fi (`/api/sdupload`, file temporaneo verificato e rinominato), cancellazione e scaletta
+  dalla dashboard; `SDINFO`, `SDLOAD`, `SDFORMAT CONFERMO`. Un file non trasmissibile viene saltato: si provano gli altri,
+  poi il video personalizzato della flash, poi il monoscopio standard (prima il ciclo si fermava).
+- **Multiplexer TS senza ritardi del video:** PAT/PMT ogni 0,25 s, PCR ogni 80 ms, fino a 8 frame AAC (1024 byte) per
+  PES; controllo all'avvio sul conto vero dei pacchetti (`pdx_mux_need_bps`: rifiuto oltre il 100%, avviso oltre il
+  95%). Prima un monoscopio vicino alla capacità del TS arrivava in ritardo sul PTS e i decoder dal vivo si fermavano
+  fino all'immagine I seguente (blocchi di ~2 s). `make_es.py` e PDX Beacon Studio dimensionano il video sullo stesso
+  conto (mira al 90%, ricodifica automatica oltre il 94%).
+- **Tempo del flusso e versione del PMT conservati attraverso i riavvii** tra TX, ascolto e pausa con il Wi-Fi (RTC):
+  i ricevitori rimasti agganciati non vedono più il PCR tornare indietro.
+- **Wi-Fi cliente** (`SET wsta/wssid/wspass`): rete di casa in configurazione e nelle pause del ciclo, ora da NTP,
+  ripiego sull'hotspot dopo 15 s; la dashboard aperta non tiene più il beacon in pausa per sempre (massimo 10 min in più).
+- **Dashboard in 12 lingue** (russo nuovo, sezioni nuove tradotte), quattro schede, pagina compressa con gzip nel firmware.
+- **Nuovo monoscopio standard** per 250 kS FEC 1/2 e oltre (quello della v1.2.0 a 250 kS 1/2 superava il TS).
+- **Sperimentali, provati senza RF:** telecontrollo a toni sub-audio (21 canali, nominativi autorizzati, PIN, QSY,
+  configurazione sicura), sequencer PTT a 5 relè (GPIO 1/42/41/47/21), correzione del quarzo con la temperatura
+  (`xtal_cal`), Parrot Muto, ora da GPS NEO-6M / NTP / browser, slot sincronizzati da 30/60/120 s, QSO automatico tra
+  beacon con registro.
+- Camera che riparte (RAM interna) e, se manca, monoscopio standard al suo posto; numeri decimali con la virgola o il
+  punto.
+- Dettaglio delle fasi di sviluppo qui sotto.
+
+### parte 2, PR #5 di OK1CDJ unita il 15/11/2026 (sviluppo v1.3.0)
+
+
+### parte 2, A1 (1ª parte) — 07/11/2026 (sviluppo)
+
+- **PDX Beacon Studio** (`tools/studio/`), app Windows PySide6: scheda *Monoscopio .bin* (video o immagine trascinati,
+  inizio, loop, inquadratura 16:9, audio, SR/FEC, scritte, stima prudente dei 3 MB, anteprima del .bin ricostruito in MP4)
+  e scheda *Carica sul beacon* (Wi-Fi con le API della dashboard o USB con il protocollo MEDIAW; stato, caricamento,
+  cancellazione). Prova del nucleo `test_studio_core.py`.
+
+### parte 2, T0 — 07/11/2026 (sviluppo)
+
+- Telecontrollo con coppie di toni sub-audio: 7 toni CTCSS (91,5 110,9 127,3 141,3 162,2 192,8 210,7 Hz), 21 canali
+  CH00–CH20; `tools/subtone/` con generatore (WAV in loop da 10 s, mix su audio e video con pulizia del programma sotto
+  280 Hz), riconoscitore (FIR → 1 kHz, Goertzel, S/N, verifica nelle due metà, soglia −60 dBFS) e banco di prova attraverso
+  AAC 32k / AAC 128k / MP2 192k: 1050/1050. Piano e risultati in `docs/TELECONTROLLO.md`. Firmware invariato.
+
+### In sviluppo (PR #5 di OK1CDJ)
 
 - **Seeed XIAO ESP32S3 Plus (16 MB di flash) senza camera:** variante di compilazione `sdkconfig.defaults.xiao`
   (`CONFIG_PDX_BOARD_XIAO_S3`): console sulla USB nativa (USB-Serial-JTAG), LED giallo su GPIO21 con ritmi al posto
@@ -17,6 +59,7 @@
   TS PAT/PMT ogni 0,5 s e PCR ogni 100 ms (prima avrebbero occupato quasi tutto il TS). Il monoscopio precodificato non
   sta in un TS così lento: usare `monosrc LIVE` o `IMAGE`. Provato in aria: 40 kS 3/4, 66 kS 3/4 e 1/2 ricevuti
   sull'app ESP32-ATV.
+
 
 ## v1.2.0 — 06/11/2026
 

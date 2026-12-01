@@ -30,7 +30,7 @@ L'altra stazione deve trasmettere **DVB-S2 QPSK** sulla **frequenza del beacon (
 La sezione **Schema del ciclo** della pagina web si ridisegna mentre modifichi i campi, anche prima di *Applica*.
 Esempio: monoscopio 40 s, camera 0 s, pausa 30 s, risposta 40 s, attesa 5 s:
 
-![Schema del ciclo nella pagina web](img/parrot_cycle_diagram.png)
+![Schema del ciclo nella pagina web](img/schema_ciclo_it.png)
 
 - **Barra in alto = un ciclo**, in scala: rosso = il beacon trasmette (TX), verde = ascolto Parrot (RX), giallo =
   attesa (pausa senza Parrot). Qui: 40 s di TX + 30 s di ascolto = 70 s, poi il ciclo si ripete. Sotto, la quota di
