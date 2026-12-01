@@ -1,6 +1,6 @@
 # ESP32-S3-CAM_PDX DATV Beacon
 
-*[English](README.md) · Italiano*
+*[English](README.md) · Italiano · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Português](README_pt.md) · [Nederlands](README_nl.md) · [Polski](README_pl.md) · [Ελληνικά](README_el.md) · [日本語](README_ja.md) · [العربية](README_ar.md) · [Русский](README_ru.md)*
 
 Beacon DVB-S2 autonomo per la banda radioamatoriale dei 13 cm (2300–2450 MHz), e tramite un mixer esterno per qualsiasi
 altra banda, realizzato con una sola scheda **ESP32-S3 con camera**: il trasmettitore Wi-Fi del chip viene usato come
