@@ -21,7 +21,7 @@ sono calcolati sull'ESP stesso.
   tempo del flusso prosegue anche attraverso i riavvii tra un ciclo e l'altro (un ricevitore rimasto agganciato non vede più
   il tempo tornare indietro).
 - **Wi-Fi cliente:** in configurazione e nelle pause del ciclo il beacon si collega alla rete di casa (indirizzo dal
-  router, ora da NTP); se la rete non risponde parte il solito hotspot `<QRZ>-BEACON`.
+  router, ora da NTP); se la rete non risponde parte il solito hotspot `<QRZ>-BEACON` (non abusate di questa modalità con tempi di pausa troppo brevi, trattasi sempre di un beacon e dovrebbe essere installato in un sito non presidiato e probabilmente senza rete WiFi).
 - **Dashboard in 12 lingue** (IT EN DE ES FR PT NL PL EL JA AR RU, il russo è nuovo), quattro schede: BEACON ·
   TELECONTROLLO · STAZIONE / PA · RETE / SLOT; la pagina sta nel firmware compressa (gzip).
 - **Nuovo monoscopio standard** dimensionato per 250 kS FEC 1/2 e oltre. I monoscopi creati con PDX Beacon Studio
