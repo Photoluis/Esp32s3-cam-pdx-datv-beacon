@@ -26,7 +26,7 @@ sono calcolati sull'ESP stesso.
   TELECONTROLLO · STAZIONE / PA · RETE / SLOT; la pagina sta nel firmware compressa (gzip).
 - **Nuovo monoscopio standard** dimensionato per 250 kS FEC 1/2 e oltre. I monoscopi creati con PDX Beacon Studio
   portano nel nome SR e FEC minimi, es. `IZ7PDX_SR_Min_500kS_FEC1-2.bin`.
-- **Sperimentali (presenti, non ancora collaudati in aria):** telecontrollo a coppie di toni sub-audio (21 canali,
+- **Sperimentali (presenti, non ancora collaudati molte volte in aria):** telecontrollo a coppie di toni sub-audio (21 canali,
   nominativi autorizzati, QSY, [comandi](docs/TELECONTROLLO_COMANDI.md)), sequencer PTT a 5 relè per un PA esterno,
   correzione del quarzo con la temperatura, **Parrot Muto** (solo ascolto, risponde a chi trasmette sulla sua frequenza
   e con il suo SR), **ora dal GPS** (NEO-6M su GPIO14), **slot sincronizzati da 60 s** come FT8/WSPR e **QSO automatico**
